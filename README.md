@@ -1,205 +1,187 @@
-# Teste para Desenvolvedor(a) Back-End Node.js/NestJS - Sistemas Distribuídos
+# Cinema Tickets API
 
-## Introdução
+Sistema de gerenciamento de ingressos de cinema com reserva temporária (30s), confirmação de pagamento e proteção contra concorrência (múltiplos usuários/instâncias).
 
-Bem-vindo(a) ao processo seletivo para a posição de **Desenvolvedor(a) Back-End** em nossa equipe! Este teste tem como objetivo avaliar suas habilidades técnicas em sistemas distribuídos, alta concorrência, e arquiteturas escaláveis utilizando Node.js e NestJS.
+## Visão Geral
 
-## Instruções
+API REST em NestJS que permite criar sessões de cinema, definir assentos (mínimo 16), reservar assentos com validade de 30 segundos e confirmar pagamento convertendo reserva em venda. Garante que nenhum assento seja vendido duas vezes mesmo sob concorrência, usando Redis para lock distribuído e idempotência.
 
-- Faça um **fork** deste repositório para o seu GitHub pessoal.
-- Desenvolva as soluções solicitadas abaixo, seguindo as **melhores práticas de desenvolvimento**.
-- Após a conclusão, envie o link do seu repositório para avaliação.
-- Sinta-se à vontade para adicionar qualquer documentação ou comentários que julgar necessário.
+## Tecnologias Escolhidas
 
-## Desafio
+| Componente       | Escolha    | Motivo                                                                  |
+| ---------------- | ---------- | ----------------------------------------------------------------------- |
+| Framework        | NestJS     | Requisito do desafio; DI, módulos, integração com TypeORM e mensageria. |
+| Banco relacional | PostgreSQL | ACID, row-level locking, amplamente usado em cenários de concorrência.  |
+| Mensageria       | RabbitMQ   | Simples de operar no Docker; exchanges tópicas para eventos.            |
+| Cache / lock     | Redis      | Lock distribuído entre instâncias; armazenamento de idempotency.        |
 
-### Contexto
+## Como Executar
 
-Você foi designado para desenvolver o sistema de venda de ingressos para uma **rede de cinemas**. O sistema precisa lidar com **concorrência**: múltiplos usuários tentando comprar os mesmos assentos simultaneamente.
+### Pré-requisitos
 
-### O Problema Real
+- Docker e Docker Compose
+- (Opcional) Node.js 20+ e npm para desenvolvimento local
 
-Imagine a seguinte situação:
+### Subir o ambiente (um comando)
 
-- Uma sala de cinema com **2 assentos disponíveis**
-- **10 usuários** tentando comprar no mesmo momento
-- **Múltiplas instâncias** da aplicação rodando simultaneamente
-- Necessidade de garantir que **nenhum assento seja vendido duas vezes**
-- **Reservas temporárias** enquanto o pagamento é processado (30 segundos)
-- **Cancelamento automático** se o pagamento não for confirmado
-
-### Requisitos Obrigatórios
-
-#### 1. **Configuração do Ambiente**
-
-Configure um ambiente de desenvolvimento utilizando **Docker** e **Docker Compose**, incluindo:
-
-- Aplicação Node.js com **NestJS**
-- **Banco de dados relacional** (PostgreSQL, MySQL, etc.)
-- **Sistema de mensageria** (Kafka, RabbitMQ, etc.)
-- **Banco de dados distribuído** para cache (Redis, Memcached, etc.)
-- A aplicação deve ser iniciada com um único comando (`docker-compose up`)
-
-#### 2. **API RESTful - Gestão de Ingressos**
-
-Implemente uma API RESTful com as seguintes operações:
-
-**2.1. Gestão de Sessões**
-
-- Criar sessões de cinema (filme, horário, sala)
-- Definir assentos disponíveis por sessão (Mínimo 16 assentos)
-- Definir preço do ingresso
-
-**2.2. Reserva de Assentos**
-
-- Endpoint para reservar assento(s)
-- Reserva tem validade de 30 segundos
-- Retornar ID da reserva e timestamp de expiração
-
-**2.3. Confirmação de Pagamento**
-
-- Endpoint para confirmar pagamento de uma reserva, e assim converter reserva em venda definitiva
-- Publicar evento de venda confirmada
-
-**2.4. Consultas**
-
-- Buscar disponibilidade de assentos por sessão (tempo real)
-- Histórico de compras por usuário
-
-#### 3. **Processamento Assíncrono com Mensageria**
-
-- Usar **sistema de mensageria** para comunicação assíncrona entre componentes
-- Publicar eventos quando: reserva criada, pagamento confirmado, reserva expirada, assento liberado
-- Consumir e processar esses eventos de forma confiável
-
-#### 4. **Logging**
-
-- Implementar logging estruturado (níveis: DEBUG, INFO, WARN, ERROR)
-
-#### 5. **Clean Code e Boas Práticas**
-
-- Aplicar princípios SOLID
-- Separação clara de responsabilidades (Controllers, Services, Repositories/Use Cases)
-- Tratamento adequado de erros
-- Configurar ESLint e Prettier
-- Commits organizados e descritivos
-
-### Requisitos Técnicos Específicos
-
-#### Estrutura de Banco de Dados Sugerida
-
-Você deve projetar um schema que suporte:
-
-- **Sessões**: informações da sessão (filme, horário, sala)
-- **Assentos**: assentos disponíveis por sessão
-- **Reservas**: reservas temporárias com expiração
-- **Vendas**: vendas confirmadas
-
-#### Fluxo de Reserva Esperado
-
-```
-1. Cliente solicita uma reserva
-2. Sistema verifica disponibilidade com proteção contra concorrência
-3. Cria reserva temporária (válida por 30 segundos)
-4. Publica evento no sistema de mensageria
-5. Retorna ID da reserva
-
-6. Cliente confirma o pagamento
-7. Sistema valida reserva (ainda não expirou?)
-8. Converte reserva em venda definitiva
-9. Publica evento de confirmação no sistema de mensageria
+```bash
+docker-compose up
 ```
 
-#### Edge Cases a Considerar
+Isso sobe: aplicação (porta 3000), PostgreSQL (5432), Redis (6379), RabbitMQ (5672 e management 15672). A API fica em `http://localhost:3000`. A documentação Swagger em **http://localhost:3000/api-docs**.
 
-1. **Race Condition**: 2 usuários clicam no último assento disponível no mesmo milissegundo
-2. **Deadlock**: Usuário A reserva assentos 1 e 3, Usuário B reserva assentos 3 e 1, ambos tentam reservar o assento do outro
-3. **Idempotência**: Cliente reenvia mesma requisição por timeout
-4. **Expiração**: Reservas não confirmadas devem liberar o assento automaticamente após 30 segundos
+### Popular dados iniciais
 
-### Diferenciais (Opcional - Pontos Extra)
+1. Criar uma sessão:
 
-Os itens abaixo são opcionais e darão pontos extras na avaliação:
-
-- **Documentação da API**: Swagger/OpenAPI acessível em `/api-docs`
-- **Testes de Unidade**: Cobertura de 60-70%, mockar dependências externas
-- **Dead Letter Queue (DLQ)**: Mensagens que falharam vão para fila separada
-- **Retry Inteligente**: Sistema de retry com backoff exponencial
-- **Processamento em Batch**: Processar mensagens em lotes
-- **Testes de Integração/Concorrência**: Simular múltiplos usuários simultaneamente
-- **Rate Limiting**: Limitar requisições por IP/usuário
-
-### Critérios de Avaliação
-
-Os seguintes aspectos serão considerados (em ordem de importância):
-
-1. **Funcionalidade Correta**: O sistema garante que nenhum assento é vendido duas vezes?
-2. **Controle de Concorrência**: Coordenação distribuída implementada corretamente?
-3. **Qualidade de Código**: Clean code, SOLID, padrões de projeto?
-4. **Documentação**: README claro e código bem estruturado?
-
-### Entrega
-
-#### Repositório Git
-
-- Código disponível em repositório público (GitHub/GitLab)
-- Histórico de commits bem organizado e descritivo
-- Branch `main` deve ser a versão final
-
-#### README.md Obrigatório
-
-Deve conter:
-
-1. **Visão Geral**: Breve descrição da solução
-2. **Tecnologias Escolhidas**: Qual banco de dados, sistema de mensageria e cache você escolheu e por quê?
-3. **Como Executar**:
-   - Pré-requisitos
-   - Comandos para subir o ambiente
-   - Como popular dados iniciais
-   - Como executar testes (se houver)
-4. **Estratégias Implementadas**:
-   - Como você resolveu race conditions?
-   - Como garantiu coordenação entre múltiplas instâncias?
-   - Como preveniu deadlocks?
-5. **Endpoints da API**: Lista com exemplos de uso
-6. **Decisões Técnicas**: Justifique escolhas importantes de design
-7. **Limitações Conhecidas**: O que ficou faltando? Por quê?
-8. **Melhorias Futuras**: O que você faria com mais tempo?
-
-### Exemplo de Fluxo para Testar
-
-Para facilitar a avaliação, inclua instruções ou script mostrando:
-
-```
-1. Criar sessão "Filme X - 19:00"
-2. Criar sala com no mínimo 16 assentos, a R$ 25,00 cada
-3. Simular
- 3.1. 2 usuários tentando reservar o mesmo assento simultaneamente
-4. Verificar quantidade de reservas geradas
-5. Comprovar o funcionamento do fluxo de pagamento do assento
+```bash
+curl -X POST http://localhost:3000/sessions \
+  -H "Content-Type: application/json" \
+  -d '{"movieName":"Filme X - 19:00","roomName":"Sala 1","startsAt":"2026-12-01T19:00:00.000Z","ticketPriceCents":2500}'
 ```
 
-### Prazo
+2. Anote o `id` da sessão retornado e defina os assentos (mínimo 16):
 
-- **Prazo sugerido**: 5 dias corridos a partir do recebimento do desafio
+```bash
+curl -X POST http://localhost:3000/sessions/{SESSION_ID}/seats \
+  -H "Content-Type: application/json" \
+  -d '{"seatLabels":["A1","A2","A3","A4","B1","B2","B3","B4","C1","C2","C3","C4","D1","D2","D3","D4"]}'
+```
 
-### Dúvidas e Suporte
+### Executar testes
 
-- Abra uma **Issue** neste repositório caso tenha dúvidas sobre requisitos
-- Não fornecemos suporte para problemas de configuração de ambiente
-- Assuma premissas razoáveis quando informações estiverem ambíguas e documente-as
+- **Testes unitários** (sem infra):
 
----
+```bash
+npm install
+npm run test
+```
 
-## Observações Finais
+- **Testes e2e** exigem PostgreSQL, Redis e RabbitMQ (por exemplo, `docker-compose up -d postgres redis rabbitmq` em outro terminal) e depois:
 
-Este é um desafio que reflete problemas reais enfrentados em produção. **Não esperamos que você implemente 100% dos requisitos**, especialmente os diferenciais. Priorize:
+```bash
+npm run test:e2e
+```
 
-1. ✅ Garantir que nenhum assento seja vendido duas vezes
-2. ✅ Sistema de mensageria confiável
-3. ✅ Código limpo e bem estruturado
-4. ✅ Documentação clara
+## Estratégias Implementadas
 
-**Qualidade > Quantidade**. É melhor implementar poucas funcionalidades muito bem feitas do que muitas de forma superficial.
+### Race condition (dois usuários no mesmo assento)
 
-**Boa sorte! Estamos ansiosos para conhecer sua solução e discutir suas decisões técnicas na entrevista.**
+- Lock distribuído no **Redis** por assento: chave `lock:seat:{sessionId}:{seatId}`.
+- Antes de criar a reserva, o serviço adquire locks para **todos** os assentos solicitados, em **ordem crescente de ID**, para evitar deadlock. Quem conseguir o lock primeiro conclui a reserva; o outro recebe 409 (conflito).
+
+### Coordenação entre múltiplas instâncias
+
+- Redis é a única fonte de verdade para locks; todas as instâncias usam as mesmas chaves.
+- Banco de dados com transações e checagem de disponibilidade (reservas ativas + vendas) dentro do bloco protegido pelo lock.
+
+### Deadlock (A reserva 1 e 3, B reserva 3 e 1)
+
+- **Ordenação estrita**: sempre solicitar locks na ordem dos IDs dos assentos (ex.: 1, 3). Assim ambos os clientes competem na mesma ordem e não formam ciclo de espera.
+
+### Idempotência
+
+- Header **Idempotency-Key** obrigatório em reserva e confirmação de pagamento.
+- Resposta armazenada em Redis com TTL; requisição repetida com a mesma chave retorna a mesma resposta sem reprocessar.
+
+### Expiração em 30 segundos
+
+- Job **cron** a cada 5 segundos busca reservas com status ACTIVE e `expires_at < now()`, marca como EXPIRED e publica evento `reservation.expired` no RabbitMQ.
+
+## Endpoints da API
+
+| Método | Endpoint                          | Descrição                                                    |
+| ------ | --------------------------------- | ------------------------------------------------------------ |
+| GET    | /                                 | Health check                                                 |
+| POST   | /sessions                         | Criar sessão (filme, sala, horário, preço)                   |
+| POST   | /sessions/:id/seats               | Definir assentos (mín. 16)                                   |
+| GET    | /sessions/:id                     | Buscar sessão                                                |
+| POST   | /reservations                     | Reservar assentos (header **Idempotency-Key** obrigatório)   |
+| POST   | /reservations/:id/confirm-payment | Confirmar pagamento (header **Idempotency-Key** obrigatório) |
+| GET    | /sessions/:id/availability        | Disponibilidade de assentos (available, reserved, sold)      |
+| GET    | /users/:userIdentifier/purchases  | Histórico de compras do usuário                              |
+
+Exemplos de uso estão no Swagger: **http://localhost:3000/api-docs**.
+
+## Decisões Técnicas
+
+- **TypeORM** com entidades explícitas e `synchronize` em desenvolvimento para agilizar o desafio; em produção seriam usadas migrations.
+- **Expiração por cron** em vez de fila com delay (ex.: plugin RabbitMQ) para não depender de plugins e manter comportamento previsível em múltiplas instâncias.
+- **Identificação do usuário** por campo `userIdentifier` (ex.: email) no body/header, sem camada de autenticação completa no escopo do desafio.
+
+## Limitações Conhecidas
+
+- Testes e2e dependem de infra (DB, Redis, RabbitMQ) rodando.
+- Rate limiting e DLQ/retry com backoff são diferenciais não implementados no núcleo.
+
+## Melhorias Futuras
+
+- Migrations TypeORM em produção (desligar `synchronize`).
+- Dead Letter Queue e retry com backoff exponencial no RabbitMQ.
+- Rate limiting por IP/usuário.
+- Testes de carga/concorrência (múltiplos usuários no mesmo assento).
+- Autenticação (JWT) e autorização por recurso.
+
+## Exemplo de fluxo para testar
+
+Com a API rodando (`docker-compose up`):
+
+1. **Criar sessão** "Filme X - 19:00":
+
+   ```bash
+   curl -s -X POST http://localhost:3000/sessions -H "Content-Type: application/json" \
+     -d '{"movieName":"Filme X - 19:00","roomName":"Sala 1","startsAt":"2026-12-01T19:00:00.000Z","ticketPriceCents":2500}' | jq
+   ```
+
+   Anote o `id` retornado (ex.: `SESSION_ID`).
+
+2. **Criar sala com 16 assentos** a R$ 25,00 (2500 centavos já definidos na sessão):
+
+   ```bash
+   curl -s -X POST http://localhost:3000/sessions/SESSION_ID/seats -H "Content-Type: application/json" \
+     -d '{"seatLabels":["A1","A2","A3","A4","B1","B2","B3","B4","C1","C2","C3","C4","D1","D2","D3","D4"]}' | jq
+   ```
+
+3. **Consultar disponibilidade** (todos disponíveis):
+
+   ```bash
+   curl -s http://localhost:3000/sessions/SESSION_ID/availability | jq
+   ```
+
+4. **Simular 2 usuários reservando o mesmo assento** (ex.: assento ID 1). Em dois terminais, execute ao mesmo tempo:
+
+   ```bash
+   curl -s -X POST http://localhost:3000/reservations -H "Content-Type: application/json" -H "Idempotency-Key: user1-$(date +%s)" \
+     -d '{"sessionId":"SESSION_ID","userIdentifier":"user1@test.com","sessionSeatIds":[1]}' | jq
+   ```
+
+   ```bash
+   curl -s -X POST http://localhost:3000/reservations -H "Content-Type: application/json" -H "Idempotency-Key: user2-$(date +%s)" \
+     -d '{"sessionId":"SESSION_ID","userIdentifier":"user2@test.com","sessionSeatIds":[1]}' | jq
+   ```
+
+   Apenas uma das requisições retorna 201 com `id` e `expiresAt`; a outra retorna 409 (Conflito).
+
+5. **Confirmar pagamento** da reserva que obteve sucesso (use o `id` da reserva):
+
+   ```bash
+   curl -s -X POST http://localhost:3000/reservations/RESERVATION_ID/confirm-payment -H "Idempotency-Key: pay-$(date +%s)" | jq
+   ```
+
+   Resposta: `saleId` e `totalCents`.
+
+6. **Histórico do usuário**:
+   ```bash
+   curl -s http://localhost:3000/users/user1@test.com/purchases | jq
+   ```
+
+Substitua `SESSION_ID` e `RESERVATION_ID` pelos valores retornados nos passos anteriores.
+
+## Documentação das Fases (ADRs)
+
+- [ADR 001 - Fase 1: Ambiente e Base](docs/ADR-001-fase-1-ambiente-e-base.md)
+- [ADR 002 - Fase 2: Domínio e Persistência](docs/ADR-002-fase-2-dominio-e-persistencia.md)
+- [ADR 003 - Fase 3: Concorrência e Reserva](docs/ADR-003-fase-3-concorrencia-e-reserva.md)
+- [ADR 004 - Fase 4: Pagamento e Mensageria](docs/ADR-004-fase-4-pagamento-e-mensageria.md)
+- [ADR 005 - Fase 5: Expiração de Reservas](docs/ADR-005-fase-5-expiracao-de-reservas.md)
+- [ADR 006 - Fase 6: Documentação e Testes](docs/ADR-006-fase-6-documentacao-e-testes.md)

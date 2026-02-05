@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.git
+.env
+*.md
+test
+docs
+PLANO_DESENVOLVIMENTO.md
