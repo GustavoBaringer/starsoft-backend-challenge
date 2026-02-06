@@ -38,7 +38,7 @@ export class Reservation {
   @Column({ name: 'expires_at', type: 'timestamptz' })
   expiresAt: Date;
 
-  @Column({ name: 'idempotency_key', unique: true, nullable: true })
+  @Column('varchar', { name: 'idempotency_key', length: 255, unique: true, nullable: true })
   idempotencyKey: string | null;
 
   @CreateDateColumn({ name: 'created_at' })

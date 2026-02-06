@@ -170,9 +170,9 @@ Com a API rodando (`docker-compose up`):
 
    Resposta: `saleId` e `totalCents`.
 
-6. **Histórico do usuário**:
+6. **Histórico do usuário** (use o email do usuário que obteve sucesso no passo 4; `%40` = `@` codificado):
    ```bash
-   curl -s http://localhost:3000/users/user1@test.com/purchases | jq
+   curl -s "http://localhost:3000/users/user1%40test.com/purchases" | jq
    ```
 
 Substitua `SESSION_ID` e `RESERVATION_ID` pelos valores retornados nos passos anteriores.
